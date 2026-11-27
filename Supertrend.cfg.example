@@ -1,0 +1,57 @@
+; Supertrend.py — settings on top of WTA-Bot-OANDA.cfg (the access token stays there).
+; Practice only. This file holds the webhook secret: do not share it.
+
+[OANDA]
+; Account "SuperTrend". Must not be used by any other bot's cfg.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+SymbolsToTrade = EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,EURJPY,AUDJPY,GBPAUD,EURAUD,GBPJPY,CADCHF,AUDCHF
+AiKey = 02171972-SUPERTREND-PRACTICE
+
+[Instruments]
+; Pairs WTA-Bot-OANDA.cfg does not map (its map is read first). XAUUSD is not offered on this
+; practice account (INSTRUMENT_NOT_AVAILABLE, checked 2026-11-03), so it is not traded.
+CADCHF = CAD_CHF
+AUDCHF = AUD_CHF
+
+[Signals]
+; The chart this bot trades. An alert from any other timeframe is refused.
+Granularity = H1
+
+[Supertrend]
+; true = open and close on BUY/SELL alerts only; the four switches below are ignored.
+SignalOnly = true
+
+; Used only when SignalOnly = false. Each one works on its own. Pip values are placeholders,
+; not backtested: set your own before switching one on.
+EntryPriceEnabled = false
+MaxEntrySlippagePips = 5
+StopLossEnabled = false
+StopLossPips = 50
+TakeProfitEnabled = false
+TakeProfitPips = 100
+TrailingStopEnabled = false
+TrailingStopPips = 30
+
+; A close or order that failed for a temporary reason (market halted, network) is retried.
+RetrySeconds = 30
+RetryForMinutes = 60
+
+[Webhook]
+; 127.0.0.1 only: the tunnel is the one way in.
+Host = 127.0.0.1
+Port = 8786
+Path = /webhooks/supertrend
+SharedSecret = 
+MaxSignalAgeSeconds = 300
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\Supertrend_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

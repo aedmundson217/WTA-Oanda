@@ -1,0 +1,93 @@
+{
+  "risk_tiers": [
+    {
+      "account_size": "S",
+      "account_balance": 1000,
+      "risk_per_day_percent": 25,
+      "risk_per_day_amount": 250,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 125,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 250
+    },
+    {
+      "account_size": "S",
+      "account_balance": 10000,
+      "risk_per_day_percent": 25,
+      "risk_per_day_amount": 2500,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 1000,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 1000
+    },
+    {
+      "account_size": "S",
+      "account_balance": 25000,
+      "risk_per_day_percent": 10,
+      "risk_per_day_amount": 2500,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 2500,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 2500
+    },
+    {
+      "account_size": "M",
+      "account_balance": 50000,
+      "risk_per_day_percent": 10,
+      "risk_per_day_amount": 5000,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 1000,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 5000
+    },
+    {
+      "account_size": "M",
+      "account_balance": 100000,
+      "risk_per_day_percent": 10,
+      "risk_per_day_amount": 10000,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 2500,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 10000
+    },
+    {
+      "account_size": "L",
+      "account_balance": 500000,
+      "risk_per_day_percent": 5,
+      "risk_per_day_amount": 25000,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 5000,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 25000
+    },
+    {
+      "account_size": "L",
+      "account_balance": 1000000,
+      "risk_per_day_percent": 1,
+      "risk_per_day_amount": 10000,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 10000,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 10000
+    },
+    {
+      "account_size": "XL",
+      "account_balance": 1500000,
+      "risk_per_day_percent": 1,
+      "risk_per_day_amount": 15000,
+      "min_risk_per_trade": 1,
+      "max_risk_per_trade": 15000,
+      "num_contract_per_trade": 1,
+      "min_num_trades_per_day": 1,
+      "max_num_trades_per_day": 15000
+    }
+  ]
+}
+

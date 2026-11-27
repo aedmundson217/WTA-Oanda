@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WTA-Bot OANDA — User Manual</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<div class="cover">
+  <div class="band">
+    <div class="kicker">WTA-Oanda project</div>
+    <h1>WTA-Bot OANDA<br>User Manual</h1>
+    <div class="sub">Automated WTA signal trading on an OANDA practice account</div>
+  </div>
+  <div class="body">
+    <p style="font-size:11pt;max-width:5.6in;">
+      WTA-Bot OANDA reads OANDA price candles, runs the WTA indicator on them, and trades the
+      resulting BUY/SELL boxes on your OANDA account under the rules in <code>WTA_RULES.md</code>.
+      This manual explains how it works, how to set it up and run it, every setting, and what to
+      do when something goes wrong.
+    </p>
+    <div class="callout danger" style="max-width:5.6in;margin-top:18pt;">
+      <span class="label">Practice account only</span>
+      The bot is built and tested for an OANDA <b>practice</b> account. Orders to a live account are
+      refused unless two separate settings are changed by hand. Do not change them without a
+      completed practice soak test.
+    </div>
+  </div>
+  <div class="meta">
+    <table>
+      <tr><td><b>Version</b></td><td>2026-10-27</td></tr>
+      <tr><td><b>Location</b></td><td><code>C:\Projects\AI-Trading\WTA-Oanda</code></td></tr>
+      <tr><td><b>Broker API</b></td><td>OANDA v20 REST (practice: api-fxpractice.oanda.com)</td></tr>
+      <tr><td><b>Companion</b></td><td>WTA-Bot OANDA — Quick Start</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============================== CONTENTS ============================== -->
+<div class="section page">
+<h1>Contents</h1>
+<div class="toc">
+  <div><span class="n">1</span>What the bot does</div>
+  <div><span class="n">2</span>Safety model</div>
+  <div><span class="n">3</span>Requirements and files</div>
+  <div><span class="n">4</span>First-time setup</div>
+  <div><span class="n">5</span>Running the bot</div>
+  <div><span class="n">6</span>The trading day</div>
+  <div><span class="n">7</span>Signals: the WTA box</div>
+  <div><span class="n">8</span>Entry gates</div>
+  <div><span class="n">9</span>Position sizing</div>
+  <div><span class="n">10</span>Managing and exiting trades</div>
+  <div><span class="n">11</span>Timeframes</div>
+  <div><span class="n">12</span>The trade log</div>
+  <div><span class="n">13</span>The daily report</div>
+  <div><span class="n">14</span>Configuration reference</div>
+  <div><span class="n">15</span>State files</div>
+  <div><span class="n">16</span>Reading the bot's log</div>
+  <div><span class="n">17</span>Troubleshooting</div>
+  <div><span class="n">18</span>Testing</div>
+  <div><span class="n">19</span>Rule waivers and open decisions</div>
+  <div><span class="n">20</span>Glossary</div>
+</div>
+</div>
+
+<!-- ============================== 1 ============================== -->
+<div class="section page">
+<h1>1. What the bot does</h1>
+<p>
+WTA-Bot OANDA is a Python program that runs all day and trades the WTA strategy on OANDA. It does
+not need TradingView, a webhook, an email inbox or a desktop trading app. It computes the WTA
+indicator itself from OANDA's own candles, using the same Python port of the Pine indicator that
+powers the Premium Market Dashboard (<code>C:\Projects\AI-Trading\PMD\signal_engine.py</code>).
+</p>
+
+<h2>What it trades</h2>
+<table class="narrow">
+  <thead><tr><th>Group</th><th>Symbols (OANDA instrument)</th></tr></thead>
+  <tbody>
+    <tr><td>Forex (traded now)</td><td>EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, EURJPY, AUDJPY, GBPAUD, EURAUD</td></tr>
+    <tr><td>Index CFDs <span class="tag">non-US accounts</span></td><td><b>MNQ</b> (<code>NAS100_USD</code>) and <b>MES</b> (<code>SPX500_USD</code>) — always scanned first, MNQ before MES (R-63)</td></tr>
+    <tr><td>Gold <span class="tag">non-US accounts</span></td><td><b>XAUUSD</b> (<code>XAU_USD</code>)</td></tr>
+  </tbody>
+</table>
+<p class="small">
+The current practice account is a US OANDA account: the smoke test (2026-10-27) showed
+<code>NAS100_USD</code>, <code>SPX500_USD</code> and <code>XAU_USD</code> as not available, so the bot trades
+the 10 forex pairs. The index CFDs and gold are mapped and sized (section 9) and can be added to
+<code>SymbolsToTrade</code> on an account that offers them.
+</p>
+
+<h2>How one trade happens</h2>
+<div class="flow">
+  <div class="step"><b>1 · Candles</b>When a bar closes (5-minute by default), fetch the latest candles from OANDA.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>2 · WTA box</b>The engine finds the latest BUY/SELL arrow and its box: Entry, Stop Loss, TP1–TP3.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3 · Gates</b>The box must pass every entry rule, then pass again on a fresh quote.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>4 · Order</b>Market order, sized at $1/pip, with the box Stop Loss and TP2 attached.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>5 · Manage</b>At +0.25R the stop becomes a 0.5R trailing stop held by OANDA.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>6 · Exit &amp; log</b>Stop, trail, TP2, flip or 16:15 flatten. Logged and reported.</div>
+</div>
+
+<h2>What makes it different from the IBKR bots</h2>
+<ul>
+  <li><b>No desktop app to keep alive.</b> OANDA is a stateless HTTPS API with a token. There is no
+      TWS or Gateway session that can refuse connections.</li>
+  <li><b>Protection lives on the trade.</b> The stop loss, take profit and trailing stop are attached
+      to the OANDA trade itself. They cannot be orphaned, and they keep working if the bot stops.</li>
+  <li><b>Signals are computed, not received.</b> Direction comes from the indicator's arrow and levels
+      from its box, calculated on OANDA's prices — so the levels match the market being traded.</li>
+  <li><b>Separate project.</b> It has its own folder, its own daily trade log and its own report. It
+      never writes to the WTA-TV logs or reports.</li>
+</ul>
+</div>
+
+<!-- ============================== 2 ============================== -->
+<div class="section">
+<h1>2. Safety model</h1>
+<p>Several independent safeguards protect against unintended orders.</p>
+<table class="narrow">
+  <thead><tr><th>Safeguard</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>Practice by default</td><td><code>[OANDA] Environment = practice</code> sends everything to OANDA's practice server.</td></tr>
+    <tr><td>Live lock</td><td>On a live account, every order call is refused unless <code>AllowLiveOrders = true</code> is <i>also</i> set. The bot refuses to start in that state otherwise.</td></tr>
+    <tr><td>Dry run</td><td><code>[Safety] DryRun = true</code> (or <code>--dry-run</code>) runs every gate and sizes every trade, then sends nothing. Each would-be trade is logged with <code>dry_run = yes</code>.</td></tr>
+    <tr><td>Only its own trades</td><td>Every bot trade is tagged <code>WTA-Bot-OANDA</code>. The bot only manages and closes tagged trades.</td></tr>
+    <tr><td>Hands off your trades</td><td>If someone else's trade is open on an instrument, the bot will not trade that instrument. On a netting account its order would close or reduce your position.</td></tr>
+    <tr><td>Never unprotected</td><td>The stop loss is attached at the moment of the fill, in the same request as the entry.</td></tr>
+    <tr><td>No double fills</td><td>An order request is never re-sent automatically. If a request times out, the bot looks the order up by its unique ID instead.</td></tr>
+    <tr><td>Sanity checks</td><td>A stop on the wrong side of the price, or more than 5% away, is refused as a likely unit error.</td></tr>
+  </tbody>
+</table>
+<div class="callout warn">
+  <span class="label">Going live is a separate, deliberate decision</span>
+  Changing <code>Environment = live</code> and <code>AllowLiveOrders = true</code> is your call and
+  your action. Do it only after a full practice soak test, with the results reviewed.
+</div>
+</div>
+
+<!-- ============================== 3 ============================== -->
+<div class="section">
+<h1>3. Requirements and files</h1>
+<h2>Requirements</h2>
+<ul>
+  <li>Windows, with the shared Python environment at <code>C:\Projects\b-team\ibkr_mcp_server\venv</code>
+      (it already has <code>requests</code>, <code>pandas</code> and <code>numpy</code>; nothing extra to install).</li>
+  <li>The WTA signal engine at <code>C:\Projects\AI-Trading\PMD\signal_engine.py</code>.</li>
+  <li>An OANDA account using the v20 platform, with an API access token and account ID.</li>
+</ul>
+
+<h2>Files in C:\Projects\AI-Trading\WTA-Oanda</h2>
+<table class="narrow">
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>WTA-Bot-OANDA.bat</code></td><td>Launcher. Activates the Python environment and starts the bot. Passes any options through.</td></tr>
+    <tr><td><code>WTA-Bot-OANDA.py</code></td><td>The bot: scanning, gates, orders, trade management, logging, daily report.</td></tr>
+    <tr><td><code>WTA-Bot-OANDA.cfg</code></td><td>Every setting (section 14).</td></tr>
+    <tr><td><code>oanda_adapter.py</code></td><td>The only code that talks to OANDA (v20 REST).</td></tr>
+    <tr><td><code>wta_oanda_signals.py</code></td><td>Runs the WTA engine on OANDA candles and adds the arrow, swing stop and TP1–TP3.</td></tr>
+    <tr><td><code>oanda_smoke_test.py</code></td><td>Connection check; read-only unless run with <code>--order-test</code>.</td></tr>
+    <tr><td><code>backtest_adx.py</code></td><td>Replays OANDA history through the bot's rules with and without the ADX gate; results in <code>backtests\</code>. Read-only.</td></tr>
+    <tr><td><code>risk_parameters.json</code></td><td>Risk tiers — used only in <code>risk</code> sizing mode.</td></tr>
+    <tr><td><code>test_oanda_adapter.py</code>, <code>test_wta_bot_oanda.py</code></td><td>Offline test suites (no network).</td></tr>
+    <tr><td><code>WTA-Bot_OANDA_MIGRATION_PLAN.md</code></td><td>The original design plan (2026-07-31).</td></tr>
+    <tr><td><code>docs\</code></td><td>This manual and the Quick Start, with their HTML sources.</td></tr>
+  </tbody>
+</table>
+
+<h2>Files the bot creates</h2>
+<table class="narrow">
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>WTA-OANDA_trade_log_yymmdd.csv</code></td><td>One trade log per day (section 12).</td></tr>
+    <tr><td><code>WTA-OANDA_reports\WTA-OANDA_report_yymmdd.html</code></td><td>The daily report (section 13).</td></tr>
+    <tr><td><code>WTA-Bot-OANDA-YYYY-MM-DD.log</code></td><td>The bot's running log (section 16).</td></tr>
+    <tr><td><code>active_trades_oanda.json</code>, <code>boxes_oanda.json</code>, <code>daily_risk_oanda.json</code></td><td>Runtime state (section 15).</td></tr>
+    <tr><td><code>oanda_instruments_reference.json</code></td><td>Instrument specifications, written by the smoke test.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ============================== 4 ============================== -->
+<div class="section">
+<h1>4. First-time setup</h1>
+
+<h2>4.1 Store your API key and account ID</h2>
+<p>
+Get a personal access token from the OANDA portal (<i>Manage API Access</i>) for your practice
+account, and note the account ID (it looks like <code>101-001-1234567-001</code>). Store both as
+Windows environment variables rather than in the config file, so the key never sits in a file:
+</p>
+<pre>setx OANDA_ACCESS_TOKEN "your-practice-api-key"
+setx OANDA_ACCOUNT_ID "101-001-1234567-001"</pre>
+<p class="small">
+The bot also reads these from your Windows user settings, so it picks them up without restarting
+anything. Alternatively, fill <code>AccessToken</code> and <code>AccountId</code> in
+<code>[OANDA]</code> — but never share or commit that file if you do.
+</p>
+
+<h2>4.2 Run the smoke test (read-only)</h2>
+<pre>C:\Projects\b-team\ibkr_mcp_server\venv\Scripts\python.exe C:\Projects\AI-Trading\WTA-Oanda\oanda_smoke_test.py</pre>
+<p>It places no orders. It checks, in order:</p>
+<ol>
+  <li>Your token works, and lists every account it can see, with their tags.</li>
+  <li>Account summary: currency, NAV, balance, margin, open trade count.</li>
+  <li>The instrument table for every entry in <code>[Instruments]</code>, and whether
+      <code>NAS100_USD</code> / <code>SPX500_USD</code> exist (a US account shows them as missing).</li>
+  <li>Live quotes, spreads, and whether each market is open.</li>
+  <li>576 five-minute candles for the test instrument.</li>
+  <li>The WTA engine's current reading and last arrow for each instrument.</li>
+  <li>Open trades, positions and pending orders.</li>
+</ol>
+<p>It also writes <code>oanda_instruments_reference.json</code> with each instrument's specification.</p>
+
+<h2>4.3 Optional: the order test (practice only)</h2>
+<pre>...\python.exe C:\Projects\AI-Trading\WTA-Oanda\oanda_smoke_test.py --order-test</pre>
+<p>
+Opens the smallest possible trade with a stop attached, swaps the stop for a trailing stop, checks
+that exactly one protective order remains, then closes the trade. It refuses to run on anything but
+a practice account and skips itself when the market is closed.
+</p>
+
+<h2>4.4 Check the instrument list</h2>
+<p>
+At startup the bot checks every symbol in <code>[Trading] SymbolsToTrade</code> against your account.
+A symbol the account cannot trade is <b>skipped</b>, with a <code>⚠️ NOT TRADEABLE on this account,
+skipped</code> line in the log and a yellow note on every daily report — never silently, since a silent
+miss would look like "no signals today". The bot trades the rest. It only refuses to start if
+<i>none</i> of the listed symbols are tradeable.
+</p>
+<div class="callout warn">
+  <span class="label">US accounts: forex only</span>
+  US OANDA accounts offer forex only — the smoke test shows <code>NAS100_USD</code>,
+  <code>SPX500_USD</code> and <code>XAU_USD</code> as missing. MNQ, MES and XAUUSD can stay in
+  <code>SymbolsToTrade</code>, but on such an account they are skipped and will never trade.
+</div>
+
+<h2>4.5 Do one dry pass</h2>
+<pre>C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat --once --dry-run</pre>
+<p>Runs one full scan and management pass, sends nothing, prints the bot's state, and exits.</p>
+</div>
+
+<!-- ============================== 5 ============================== -->
+<div class="section">
+<h1>5. Running the bot</h1>
+<h2>Start it</h2>
+<pre>C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat</pre>
+<p>
+The bot runs continuously in that window. It can be left running across days: each weekday it opens
+for entries at 09:30 ET, flattens at 16:15 ET, writes the daily report, then waits for the next
+trading day.
+</p>
+
+<h2>Command-line options</h2>
+<table class="narrow">
+  <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+  <tbody>
+    <tr><td><i>(none)</i></td><td>Run continuously.</td></tr>
+    <tr><td><code>--once</code></td><td>One management and scan pass, print state, exit.</td></tr>
+    <tr><td><code>--status</code></td><td>Print tracked trades, session state and any lockouts, then exit. Trades nothing.</td></tr>
+    <tr><td><code>--dry-run</code></td><td>Force dry run for this run, whatever the config says.</td></tr>
+    <tr><td><code>--granularity H1</code></td><td>Trade a different timeframe for this run (section 11).</td></tr>
+    <tr><td><code>--anytime</code></td><td>Trade outside the session hours for this run, with no forced flatten (section 6).</td></tr>
+    <tr><td><code>--config path</code></td><td>Use a different config file.</td></tr>
+  </tbody>
+</table>
+
+<h2>Stop it</h2>
+<p>
+Press <b>Ctrl+C</b> in the bot's window. Open trades keep their stop loss, take profit and (if
+armed) trailing stop at OANDA. <b>But the 16:15 flatten and the daily report only happen while the
+bot is running</b> — a bot that is stopped before 16:15 leaves its trades open overnight.
+</p>
+
+<h2>One bot per account</h2>
+<p>
+Only one bot can run on an OANDA account at a time. Two copies would both see the same box and both
+enter it. A second start on the same account is refused with
+<code>❌ Another bot is already running on OANDA account …</code>, naming the running bot's process ID and
+start time, and exits with code 3. Stop the running one first. v1 (account -001) and v2 (account -007)
+use different accounts, so they run side by side. <code>--status</code> only reads, so it always works.
+The lock is released by Windows when the bot exits or crashes, so there is never a stale lock to delete.
+</p>
+
+<h2>Starting it automatically (recommended)</h2>
+<p>
+The rulebook requires the session to be live by 09:30 ET without anyone having to remember it
+(R-58). A Windows scheduled task does that. To create one, run this yourself in a terminal:
+</p>
+<pre>schtasks /Create /TN "WTA-Bot-OANDA" /TR "C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 09:20</pre>
+<p class="small">
+Windows' default is not to start a second copy while one is still running, so a bot left running
+from the previous day is not duplicated. Remove it with <code>schtasks /Delete /TN "WTA-Bot-OANDA"</code>.
+</p>
+</div>
+
+<!-- ============================== 6 ============================== -->
+<div class="section">
+<h1>6. The trading day</h1>
+<p>All session times are New York time (ET), Monday to Friday.</p>
+<div class="timeline">
+  <div class="off"><span class="t">Before 09:30</span>Trades are managed; no new entries.</div>
+  <div class="on"><span class="t">09:30 – 15:45</span>Entries open. Every bar close is scanned.</div>
+  <div class="late"><span class="t">15:45 – 16:15</span>No new entries (R-62). Blocked setups are logged.</div>
+  <div class="end"><span class="t">16:15</span>Flatten every bot trade (R-61). Write the daily report.</div>
+  <div class="off"><span class="t">After 16:15</span>Idle until the next trading day.</div>
+</div>
+<ul>
+  <li><b>Weekends:</b> no scanning and no entries. A trade can only be open over a weekend if the bot
+      was not running at Friday's 16:15 flatten.</li>
+  <li><b>Market closed:</b> OANDA marks instruments as not tradeable when their market is shut; the bot
+      will not enter then.</li>
+  <li><b>Management never pauses:</b> while the bot runs, open trades are checked every few seconds,
+      in or out of the entry window.</li>
+  <li><b>Quiet is not stopped:</b> outside the session the bot prints nothing except a
+      <code>💓 alive</code> line every 15 minutes, showing its state and when entries next open.</li>
+</ul>
+
+<h2>Trading outside these hours ("any time" mode)</h2>
+<p>
+The session hours are your rulebook's (R-58, R-61, R-62). To trade outside them — evenings,
+overnight, the Sunday open — switch the bot to <b>any-time mode</b>:
+</p>
+<table class="narrow">
+  <thead><tr><th>How</th><th>Effect</th></tr></thead>
+  <tbody>
+    <tr><td><code>WTA-Bot-OANDA.bat --anytime</code></td><td>Any-time mode for this run only. Restart without the flag to return to session hours.</td></tr>
+    <tr><td><code>[Session] RestrictToSessionHours = false</code></td><td>Any-time mode every time the bot starts.</td></tr>
+  </tbody>
+</table>
+<p>In any-time mode:</p>
+<ul>
+  <li>Entries are allowed whenever OANDA reports the market open — the only hours gate is OANDA's own
+      "tradeable" flag. Every other entry rule still applies.</li>
+  <li><b>No forced flatten.</b> Trades run until their stop, trail, TP2 or a flip closes them — including
+      overnight and over the weekend, protected by their OANDA-side orders.</li>
+  <li>The daily report is still written once a day at <code>FlattenAtET</code> (16:15).</li>
+  <li>The startup banner and every heartbeat say <code>ANY TIME</code>, so the mode is never in doubt.</li>
+</ul>
+<div class="callout warn">
+  <span class="label">Outside the tested rules</span>
+  Spreads are wider in the evening and around the 17:00 ET rollover, and weekend gaps can open past a
+  stop. The spread gate (R-11) blocks more setups then, by design. Treat any-time results as their own
+  sample rather than mixing them with session-hours results.
+</div>
+</div>
+
+<!-- ============================== 7 ============================== -->
+<div class="section">
+<h1>7. Signals: the WTA box</h1>
+<p>
+At each bar close the bot fetches OANDA candles (576 bars by default) and runs the WTA engine on
+them. The engine is the Python port of the WTA Pine indicator v1.6 with the same default inputs
+(Thermo lookback 50, ATR period 5, factor 3.5, modified trail, swing 5/5).
+</p>
+
+<div class="boxfig">
+  <div class="ladder">
+    <div class="tp3">Take Profit 3 — Entry + 3W</div>
+    <div class="tp2">Take Profit 2 — Entry + 2W &nbsp;(hard TP)</div>
+    <div class="tp1">Take Profit 1 — Entry + 1W</div>
+    <div class="ep">Entry — the arrow bar's close</div>
+    <div class="gap">W = |Entry − Stop Loss|</div>
+    <div class="sl">Stop Loss — last confirmed swing</div>
+  </div>
+  <div class="notes">
+    <p><b>A BUY box is shown.</b> A SELL box is the mirror image: Stop Loss above, targets below.</p>
+    <ul>
+      <li><b>Direction</b> comes only from the most recent BUY/SELL arrow (R-47) — never from the
+          banner or from level ordering.</li>
+      <li><b>Levels</b> come only from that arrow's box (R-97). The Stop Loss is the most recent
+          confirmed swing low (BUY) or swing high (SELL), confirmed 5 bars after it forms.</li>
+      <li>If no swing has been confirmed yet, a fallback stop of 20 pips is used.</li>
+      <li>Only <b>closed</b> candles are used: an arrow on a bar still forming can disappear.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>The reading and the grade</h2>
+<p>
+The engine also gives the indicator's banner, for example <i>"Current Reading is Strong Up Trend"</i>.
+The banner never blocks a trade. It grades it (R-59):
+</p>
+<table>
+  <thead><tr><th>Grade</th><th>Arrow vs. banner</th><th>Effect</th></tr></thead>
+  <tbody>
+    <tr><td><b>A</b></td><td>Banner agrees (BUY + Up/Strong Up, SELL + Down/Strong Down)</td><td>Traded; taken first when several boxes qualify on the same bar.</td></tr>
+    <tr><td><b>B</b></td><td>Banner Neutral</td><td>Traded.</td></tr>
+    <tr><td><b>C</b></td><td>Banner opposes the arrow</td><td>Traded; taken last when there is a choice.</td></tr>
+  </tbody>
+</table>
+
+<h2>Checking a box against the chart</h2>
+<p>Every new box, and every trade row, records the box exactly as the indicator draws it, for example:</p>
+<pre>Current Reading is Neutral | Stop Loss: 1.08487 ($30.00) | Entry: 1.08787 | Take Profit 1: 1.09087 ($30.00) |
+Take Profit 2: 1.09387 ($60.00) | Take Profit 3: 1.09687 ($90.00)</pre>
+<p class="small">The dollar figures are the distance from Entry at the size the bot would trade.</p>
+</div>
+
+<!-- ============================== 8 ============================== -->
+<div class="section">
+<h1>8. Entry gates</h1>
+<p>
+A box is a trade candidate on <b>any</b> bar while it remains fresh — not only on the bar where the
+arrow appeared. To be entered it must pass every gate below. The price gates are then checked a
+second time against a brand-new quote immediately before the order is sent (R-48).
+</p>
+<table>
+  <thead><tr><th style="width:12%">Rule</th><th style="width:48%">Requirement</th><th>Setting</th></tr></thead>
+  <tbody>
+    <tr><td>R-15</td><td>Box is fresh: its own Stop Loss and TP1 have not been hit since the arrow.</td><td>—</td></tr>
+    <tr><td>R-16</td><td>Box is well formed: SL ≠ TP1, targets differ, levels in the right order for the arrow.</td><td>—</td></tr>
+    <tr><td>R-10</td><td>Reward to TP2 is at least 1.8 × the risk to the stop, at the real fill price.</td><td><code>MinRiskRewardAtSubmit</code></td></tr>
+    <tr><td>R-11</td><td>Stop is at least 10 ticks away and at least 5 × the current spread.</td><td><code>MinStopTicks</code>, <code>MinStopSpreadMultiple</code></td></tr>
+    <tr><td>R-12</td><td>At least 50% of the box's stop room remains.</td><td><code>MinStopRoomPct</code></td></tr>
+    <tr><td>R-40</td><td>Price is at least 5% of the box width inside the tradeable window, and more than one tick.</td><td><code>MinHeadroomBoxPct</code></td></tr>
+    <tr><td>R-14</td><td>The last bar's volume is above 20.</td><td><code>MinBarVolume</code></td></tr>
+    <tr><td>R-25</td><td>Designed risk is at least $5.</td><td><code>MinRiskUsd</code></td></tr>
+    <tr><td>R-24</td><td>No currency's net exposure would drop to zero or flip, and none exceeds 2.</td><td><code>MaxLegsPerCurrency</code></td></tr>
+    <tr><td>R-42b</td><td>At most 3 bot positions open.</td><td><code>MaxConcurrentForex</code></td></tr>
+    <tr><td>R-27</td><td>Not within 30 minutes of a stop-out on that instrument.</td><td><code>PostFlipBarMinutes</code></td></tr>
+    <tr><td>R-44</td><td>A box already traded can be re-entered once, only after a trailing-stop exit, at a price no worse than that exit.</td><td><code>AllowReentryAfterTrailStop</code>, <code>MaxReentriesPerBox</code></td></tr>
+    <tr><td>R-62</td><td>Not between 15:45 and the 16:15 flatten.</td><td><code>NoNewEntriesAfterET</code></td></tr>
+    <tr><td>ADX</td><td>Only when <code>AdxMode = gate</code>: ADX(14) on the trading timeframe at or above an adaptive threshold (19–35). Default is <code>shadow</code>: ADX is logged on every trade but never blocks. <span class="tag">not a register rule</span></td><td><code>AdxMode</code></td></tr>
+    <tr><td>Market</td><td>OANDA reports the instrument as tradeable.</td><td>—</td></tr>
+    <tr><td>Ownership</td><td>No non-bot trade is open on the instrument.</td><td>—</td></tr>
+    <tr><td>Margin</td><td>Margin needed is at most 25% of margin available.</td><td><code>MaxMarginUtilisation</code></td></tr>
+  </tbody>
+</table>
+
+<h2>The tradeable window, in one picture</h2>
+<p>
+Let <b>x</b> be how far price has travelled from the box Entry, as a fraction of the box width W
+(positive = in the trade's direction). Then R/R to TP2 = (2 − x) / (1 + x) and stop room = 1 + x.
+With the default settings a box can only be entered while <b>−50% &lt; x &lt; +7.14%</b>, less the
+5% headroom on each side (R-50). In plain terms: enter at or near the Entry line, never chase.
+</p>
+
+<div class="callout">
+  <span class="label">Several boxes on the same bar</span>
+  They are taken in grade order — A, then B, then C — and each one is checked against the
+  positions opened before it.
+</div>
+</div>
+
+<!-- ============================== 9 ============================== -->
+<div class="section">
+<h1>9. Position sizing</h1>
+<p>
+By default every forex trade is sized at <b>$1 per pip</b>, using the USD value of the pair's
+<i>quote</i> currency — never the pair's own rate (R-21). Risk in dollars therefore equals the stop
+distance in pips.
+</p>
+<table>
+  <thead><tr><th>Instrument</th><th>Quote currency</th><th>Units for $1/pip</th></tr></thead>
+  <tbody>
+    <tr><td>EUR_USD, GBP_USD, AUD_USD</td><td>USD</td><td>10,000</td></tr>
+    <tr><td>USD_JPY, EUR_JPY, AUD_JPY, GBP_JPY</td><td>JPY</td><td>100 × USDJPY (≈ 15,000 at 150)</td></tr>
+    <tr><td>USD_CHF</td><td>CHF</td><td>10,000 × USDCHF</td></tr>
+    <tr><td>USD_CAD</td><td>CAD</td><td>10,000 × USDCAD</td></tr>
+    <tr><td>GBP_AUD, EUR_AUD</td><td>AUD</td><td>10,000 ÷ AUDUSD</td></tr>
+  </tbody>
+</table>
+<p>Units are recalculated from live prices on every trade.</p>
+
+<div class="keep">
+<h2>Index CFDs and gold</h2>
+<p>These use fixed sizes from <code>[UnitOverrides]</code>, in every sizing mode:</p>
+<table>
+  <thead><tr><th>Symbol</th><th>OANDA instrument</th><th>Units</th><th>Dollars per point</th><th>Matches</th></tr></thead>
+  <tbody>
+    <tr><td>MNQ</td><td><code>NAS100_USD</code></td><td>2</td><td>$2</td><td>1 MNQ micro futures contract (R-20)</td></tr>
+    <tr><td>MES</td><td><code>SPX500_USD</code></td><td>5</td><td>$5</td><td>1 MES micro futures contract (R-20)</td></tr>
+    <tr><td>XAUUSD</td><td><code>XAU_USD</code></td><td>1</td><td>$1 per $1 move</td><td>The 9/3 convention (no metals rule yet)</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout">
+  <span class="label">CFDs are not the futures</span>
+  <code>NAS100_USD</code> and <code>SPX500_USD</code> track the <i>cash</i> index, which sits some points
+  away from MNQ1! / MES1! (the futures basis). The bot computes its WTA boxes on OANDA's own prices,
+  so its levels are consistent with what it trades — but they will not be the same numbers as your
+  TradingView futures chart. Index CFDs trade almost 24 hours a day; the same 09:30–15:45 entry window
+  and 16:15 flatten apply.
+</div>
+
+<h2>Other sizing modes</h2>
+<table class="narrow">
+  <thead><tr><th><code>[Sizing] Mode</code></th><th>Behaviour</th></tr></thead>
+  <tbody>
+    <tr><td><code>pip</code> (default)</td><td>$<code>UsdPerPip</code> per pip, as above.</td></tr>
+    <tr><td><code>risk</code></td><td>Units chosen so a stop-out loses <code>RiskUsdPerTrade</code> ($50), capped by the risk tier in <code>risk_parameters.json</code> and by <code>MaxUnitsPerTrade</code>.</td></tr>
+    <tr><td><code>fixed</code></td><td>The units in <code>[FixedUnits]</code>.</td></tr>
+  </tbody>
+</table>
+<p>
+When 8 or more bot trades are already open on one side, a new trade on that side is halved (R-23)
+— in practice the 3-position cap usually binds first. The index CFDs and gold count toward that
+3-position cap (R-42b) and toward per-currency exposure (R-24): a long <code>NAS100_USD</code> is
+short one USD leg, just like a long EURUSD.
+</p>
+</div>
+
+<!-- ============================== 10 ============================== -->
+<div class="section">
+<h1>10. Managing and exiting trades</h1>
+<h2>At entry</h2>
+<p>
+One market order is sent, with the <b>box Stop Loss</b> and a hard <b>take profit at TP2</b> attached
+in the same request. Both live at OANDA from the moment of the fill. R is the trade's actual risk:
+the distance from the fill price to the Stop Loss.
+</p>
+
+<h2>While the trade is open</h2>
+<table class="narrow">
+  <thead><tr><th>Event</th><th>What the bot does</th></tr></thead>
+  <tbody>
+    <tr><td>Price moves +0.25R in favour (R-30)</td><td>Replaces the hard stop with an OANDA <b>trailing stop 0.5R behind price</b> (R-29). TP2 stays. The trail is held by OANDA and keeps working if the bot stops. At that point it sits at no worse than −0.25R, already better than the original stop.</td></tr>
+    <tr><td>Trail would sit inside the spread (R-57)</td><td>Leaves the hard stop in place and tries again on later checks.</td></tr>
+    <tr><td>Arrow flips the other way</td><td>Closes the trade and <b>reverses</b> into the new box if that box passes every entry gate. <span class="tag user">your ruling: R-26 waived</span> Only an arrow on the <b>timeframe the trade was opened on</b> can flip it (section 11).</td></tr>
+    <tr><td>Arrow redraws with identical levels (R-28)</td><td>Ignored — not a real flip.</td></tr>
+  </tbody>
+</table>
+
+<h2>How a trade ends</h2>
+<table class="narrow">
+  <thead><tr><th>Exit reason (in the log)</th><th>Meaning and follow-up</th></tr></thead>
+  <tbody>
+    <tr><td><code>take profit</code></td><td>TP2 was reached.</td></tr>
+    <tr><td><code>trailing stop</code></td><td>The trail was hit. The same box may be re-entered once if price comes back to no worse than the exit (R-44).</td></tr>
+    <tr><td><code>stop loss</code></td><td>The original stop was hit. That instrument is barred from new entries for 30 minutes (R-27).</td></tr>
+    <tr><td><code>flip (reversal)</code></td><td>Closed by an opposite arrow.</td></tr>
+    <tr><td><code>R-61 flatten 16:15 ET</code></td><td>Closed by the end-of-day flatten.</td></tr>
+    <tr><td><code>closed outside the bot</code></td><td>Closed manually or by OANDA for another reason.</td></tr>
+  </tbody>
+</table>
+<p>
+P&amp;L always comes from OANDA's own realised figure for the trade, never from a quote (R-05).
+</p>
+</div>
+
+<!-- ============================== 11 ============================== -->
+<div class="section">
+<h1>11. Timeframes</h1>
+<p>
+The bot works on every candle interval OANDA provides. The default is <b>M5</b> (5-minute bars).
+Change it permanently with <code>[Signals] Granularity</code>, or for one run with <code>--granularity</code>.
+</p>
+<h2>Chart vs. cadence</h2>
+<p>Two separate settings:</p>
+<table class="narrow">
+  <thead><tr><th>Setting</th><th>Decides</th></tr></thead>
+  <tbody>
+    <tr><td><b>Chart</b> — <code>Granularity = M5</code></td><td>Where the WTA arrows, boxes, swing stops and flips come from: completed 5-minute bars, exactly like the 5-minute TradingView chart.</td></tr>
+    <tr><td><b>Cadence</b> — <code>EvaluateEverySeconds = 60</code></td><td>How often the entry gates are re-checked between closes, against a fresh quote. With 60, a 5-minute box is re-checked every minute, so an entry window that opens mid-bar is taken within a minute instead of waiting for the next close.</td></tr>
+  </tbody>
+</table>
+<p>
+Between closes the box's freshness (R-15) is also checked against the 5-minute bar <i>still forming</i>, so
+a box whose own stop or TP1 is hit mid-bar is treated as spent at once. A new arrow can still only appear
+at a bar close.
+</p>
+<table>
+  <thead><tr><th>Group</th><th>Values</th></tr></thead>
+  <tbody>
+    <tr><td>Seconds</td><td><code>S5 S10 S15 S30</code></td></tr>
+    <tr><td>Minutes</td><td><code>M1 M2 M3 M4 M5 M10 M15 M30</code></td></tr>
+    <tr><td>Hours</td><td><code>H1 H2 H3 H4 H6 H8 H12</code></td></tr>
+    <tr><td>Day, week, month</td><td><code>D W M</code> &nbsp;(<code>M</code> alone means monthly)</td></tr>
+  </tbody>
+</table>
+<p>
+The bot evaluates each instrument once per newly completed candle, using OANDA's own bar times —
+so H4 and daily bars, which OANDA aligns to its 5 PM New York day, are handled correctly.
+An unknown value such as <code>M7</code> stops the bot at startup with the list of valid values.
+</p>
+<div class="callout">
+  <span class="label">Changing the timeframe while trades are open</span>
+  Each trade remembers the timeframe it was opened on (in the bot's state and in its OANDA order
+  comment, <code>tf=M5</code>). Only arrows on that timeframe can flip it. If you restart on a different
+  timeframe, the bot says so at startup — <code>⚠️ … opened on a different timeframe … will NOT flip
+  them</code> — and leaves those trades to their own stop, TP2 and trail, without opening a new trade on
+  the same pair until they close. (On 2026-10-28 a restart from M5 to M1 closed two trades on 1-minute
+  arrows the 5-minute chart never showed; this prevents that.)
+</div>
+<div class="callout warn">
+  <span class="label">Thresholds were calibrated on 5-minute bars</span>
+  <code>MinBarVolume = 20</code> (R-14) blocks almost everything on seconds bars and never binds on
+  daily bars. The ADX settings and the swing settings were also tuned on short bars. Review them
+  before trading a very different timeframe.
+</div>
+</div>
+
+<!-- ============================== 12 ============================== -->
+<div class="section">
+<h1>12. The trade log</h1>
+<p>
+One CSV per day in the project folder: <code>WTA-OANDA_trade_log_yymmdd.csv</code>
+(for example <code>WTA-OANDA_trade_log_261027.csv</code>). Each file has a header row and opens
+directly in Excel. A row is written at entry and completed at exit (R-05); a trade carried past
+midnight is completed in the file of the day it opened. Every rewrite keeps a <code>.bak</code> copy.
+</p>
+<h2>Row types</h2>
+<ul>
+  <li><b>TRADE</b> — one per entry (or dry-run would-be entry).</li>
+  <li><b>NOTE</b> — a setup that passed every other gate and was blocked <i>only</i> by R-27
+      (<code>R27-REJECT</code>) or R-62 (<code>R62-REJECT</code>). These are the rulebook's mandatory
+      evidence for deciding whether those rules earn their keep.</li>
+</ul>
+<h2>Columns</h2>
+<table>
+  <thead><tr><th style="width:24%">Column</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>row_type</code>, <code>rule_tag</code></td><td>TRADE or NOTE; NOTE tag, or <code>R-44</code> on a re-entry.</td></tr>
+    <tr><td><code>date</code>, <code>time_et</code></td><td>When the row was written (ET).</td></tr>
+    <tr><td><code>wta_symbol</code>, <code>instrument</code>, <code>direction</code></td><td>e.g. EURUSD, EUR_USD, LONG.</td></tr>
+    <tr><td><code>trade_id</code></td><td>OANDA's trade ID.</td></tr>
+    <tr><td><code>box</code>, <code>grade</code>, <code>banner</code></td><td>The arrow bar's time, the R-59 grade, the reading.</td></tr>
+    <tr><td><code>planned_entry</code>, <code>stop_loss</code>, <code>tp1</code>–<code>tp3</code></td><td>The box levels.</td></tr>
+    <tr><td><code>actual_fill</code>, <code>units</code>, <code>risk_usd</code></td><td>Fill price, size, designed risk in dollars.</td></tr>
+    <tr><td><code>box_w_pips</code>, <code>x</code>, <code>rr</code>, <code>spread_pips</code>, <code>adx</code></td><td>Box width, entry location, R/R to TP2, spread and ADX at submit.</td></tr>
+    <tr><td><code>exit_time_et</code>, <code>exit_price</code>, <code>exit_reason</code></td><td>Filled at exit.</td></tr>
+    <tr><td><code>pnl_usd</code>, <code>pnl_r</code>, <code>mfe_r</code></td><td>Realised P&amp;L, in dollars and in R; best favourable move in R.</td></tr>
+    <tr><td><code>trail_armed</code>, <code>financing</code></td><td>Whether the trail armed; overnight financing charged.</td></tr>
+    <tr><td><code>dry_run</code>, <code>notes</code></td><td><code>yes</code> for dry-run rows; slippage, partial fills (R-04), and the box as drawn.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ============================== 13 ============================== -->
+<div class="section">
+<h1>13. The daily report</h1>
+<p>
+At the 16:15 flatten the bot writes
+<code>WTA-OANDA_reports\WTA-OANDA_report_yymmdd.html</code>. It is a separate report from the WTA-TV
+daily report and is built only from this bot's own trade logs. It contains:
+</p>
+<ul>
+  <li>A P&amp;L tile for <b>every day traded</b>, plus the cumulative total.</li>
+  <li>Today's P&amp;L, wins and losses, and open designed risk with its R-31 worst case (×1.2).</li>
+  <li>Today's trades and NOTE rows.</li>
+  <li>Expectancy by grade (A / B / C) across all days — the test of whether the grade means anything.</li>
+  <li>A count of today's skipped setups by rule.</li>
+</ul>
+<p>It uses a light background with inline styles only, so it reads correctly in mail clients.</p>
+
+<h2>Emailing it (optional)</h2>
+<p>Email is off by default. To turn it on, fill in <code>[Email]</code>:</p>
+<pre>[Email]
+SendReports = true
+SendEmailFrom = sender@gmail.com
+AppPassword =                      ; or set WTA_OANDA_EMAIL_PASSWORD instead
+ReceiveEmailTo = you@example.com, someone@example.com</pre>
+<p>
+The email attaches that day's trade log. If any field is missing the bot logs
+<i>"OANDA report email FAILED"</i> with the reason; the report file is written either way.
+</p>
+</div>
+
+<!-- ============================== 14 ============================== -->
+<div class="section">
+<h1>14. Configuration reference</h1>
+<p>
+All settings are in <code>WTA-Bot-OANDA.cfg</code>. Text after <code>;</code> is a comment. Restart
+the bot after editing. Defaults follow <code>WTA_RULES.md</code>; the rule a key implements is noted.
+</p>
+
+<h3>[OANDA] — connection</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>Environment</code></td><td>practice</td><td><code>practice</code> or <code>live</code>.</td></tr>
+<tr><td><code>AllowLiveOrders</code></td><td>false</td><td>Must also be true for any order on a live account.</td></tr>
+<tr><td><code>AccessToken</code>, <code>AccountId</code></td><td>blank</td><td>Blank = use <code>OANDA_ACCESS_TOKEN</code> / <code>OANDA_ACCOUNT_ID</code>.</td></tr>
+<tr><td><code>RequestTimeoutSeconds</code></td><td>10</td><td>Per-request timeout.</td></tr>
+<tr><td><code>MaxRetries</code></td><td>3</td><td>Retries for reads, and for orders only on "too many requests".</td></tr>
+<tr><td><code>PollIntervalSeconds</code></td><td>5</td><td>Main loop interval (never longer than one bar).</td></tr>
+<tr><td><code>HeartbeatMinutes</code></td><td>15</td><td>A <code>💓 alive</code> status line this often, even when idle (0 = off).</td></tr>
+</tbody></table>
+
+<h3>[Instruments] and [Trading]</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><i>TICKER</i> = <i>OANDA_NAME</i></td><td>14 entries</td><td>Maps a WTA ticker to an OANDA instrument, e.g. <code>EURUSD = EUR_USD</code>.</td></tr>
+<tr><td><code>SymbolsToTrade</code></td><td>10 pairs</td><td>EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, EURJPY, AUDJPY, GBPAUD, EURAUD. MNQ, MES, XAUUSD can be listed; they trade only on an account that offers them and are otherwise skipped with a warning. MNQ then MES are always scanned first (R-63).</td></tr>
+<tr><td><code>AiKey</code></td><td>02171972-…</td><td>Tag shown on reports.</td></tr>
+</tbody></table>
+
+<h3>[Signals] — the WTA engine</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>EnginePath</code></td><td>C:\Projects\AI-Trading\PMD\signal_engine.py</td><td>The WTA engine (loaded as-is, never modified).</td></tr>
+<tr><td><code>Granularity</code></td><td>M5</td><td>The chart: bar size the arrows, boxes, stops and flips come from (section 11).</td></tr>
+<tr><td><code>EvaluateEverySeconds</code></td><td>60</td><td>The cadence: re-check every entry gate this often between bar closes, on the same chart's boxes. 0 = only at each close.</td></tr>
+<tr><td><code>CandleCount</code></td><td>576</td><td>Bars fetched per scan (max 5000).</td></tr>
+<tr><td><code>SwingLeftBars</code>, <code>SwingRightBars</code></td><td>5, 5</td><td>Swing detection for the Stop Loss.</td></tr>
+<tr><td><code>StopBufferPips</code></td><td>0</td><td>Extra distance beyond the swing.</td></tr>
+<tr><td><code>FallbackStopPips</code></td><td>20</td><td>Stop when no swing is confirmed yet.</td></tr>
+<tr><td><code>ScanDelaySeconds</code></td><td>3</td><td>Wait after a bar closes before fetching it.</td></tr>
+</tbody></table>
+
+<h3>[Gates] — entry rules (section 8)</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Rule</th></tr></thead><tbody>
+<tr><td><code>MinRiskRewardAtSubmit</code></td><td>1.8</td><td>R-10</td></tr>
+<tr><td><code>MinStopTicks</code> / <code>MinStopSpreadMultiple</code></td><td>10 / 5</td><td>R-11</td></tr>
+<tr><td><code>MinStopRoomPct</code></td><td>50</td><td>R-12</td></tr>
+<tr><td><code>MinBarVolume</code></td><td>20</td><td>R-14</td></tr>
+<tr><td><code>MinHeadroomBoxPct</code></td><td>5</td><td>R-40</td></tr>
+<tr><td><code>MinRiskUsd</code></td><td>5</td><td>R-25</td></tr>
+<tr><td><code>MaxLegsPerCurrency</code></td><td>2</td><td>R-24</td></tr>
+<tr><td><code>MaxConcurrentForex</code></td><td>3</td><td>R-42b</td></tr>
+<tr><td><code>DirectionCap</code></td><td>8</td><td>R-23 (halve size beyond)</td></tr>
+<tr><td><code>PostFlipBarMinutes</code></td><td>30</td><td>R-27 (after stop-outs)</td></tr>
+<tr><td><code>IgnoreFlipIfLevelsUnchanged</code></td><td>true</td><td>R-28</td></tr>
+<tr><td><code>AllowReentryAfterTrailStop</code> / <code>MaxReentriesPerBox</code></td><td>true / 1</td><td>R-44</td></tr>
+<tr><td><code>AdxMode</code></td><td>shadow</td><td><code>gate</code> = block below threshold; <code>shadow</code> = log <code>adx</code> / <code>adx_threshold</code> / <code>adx_would_block</code> on every trade, never block; <code>off</code>. Not a register rule.</td></tr>
+<tr><td><code>AdxThreshold</code>, <code>AdxAdaptive…</code></td><td>19, p50 in [19, 35]</td><td>Threshold used by <code>gate</code> and recorded by <code>shadow</code>.</td></tr>
+<tr><td><code>MaxMarginUtilisation</code></td><td>0.25</td><td>Broker safety check.</td></tr>
+</tbody></table>
+
+<h3>[Exits]</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>TrailArmRMultiple</code></td><td>0.25</td><td>R-30: arm the trail at this profit, in R.</td></tr>
+<tr><td><code>TrailDistanceRMultiple</code></td><td>0.5</td><td>R-29: trail distance, in R.</td></tr>
+<tr><td><code>TrailReplacesHardStop</code></td><td>true</td><td>Remove the hard stop when the trail arms (the trail is always tighter).</td></tr>
+<tr><td><code>TakeProfitLevel</code></td><td>tp2</td><td>Hard TP: <code>none</code>, <code>tp1</code>, <code>tp2</code> or <code>tp3</code>.</td></tr>
+<tr><td><code>RealisedRiskMultiple</code></td><td>1.2</td><td>R-31: worst-case figure shown in the report only.</td></tr>
+</tbody></table>
+
+<h3>[Session] — New York time</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>TradingDays</code></td><td>0,1,2,3,4</td><td>0 = Monday … 6 = Sunday.</td></tr>
+<tr><td><code>EntryStartET</code></td><td>09:30</td><td>R-58: entries open.</td></tr>
+<tr><td><code>NoNewEntriesAfterET</code></td><td>15:45</td><td>R-62: entries close.</td></tr>
+<tr><td><code>FlattenAtClose</code> / <code>FlattenAtET</code></td><td>true / 16:15</td><td>R-61: close all bot trades and write the report.</td></tr>
+<tr><td><code>RestrictToSessionHours</code></td><td>true</td><td><code>false</code> = any-time mode: enter whenever the market is open, no forced flatten (section 6). <code>--anytime</code> does this for one run.</td></tr>
+</tbody></table>
+
+<h3>[Sizing], [UnitOverrides], [FixedUnits]</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>Mode</code></td><td>pip</td><td><code>pip</code>, <code>risk</code> or <code>fixed</code> (section 9).</td></tr>
+<tr><td><code>UsdPerPip</code></td><td>1</td><td>Dollars per pip in <code>pip</code> mode.</td></tr>
+<tr><td><code>RiskUsdPerTrade</code></td><td>50</td><td>Risk per trade in <code>risk</code> mode.</td></tr>
+<tr><td><code>MaxUnitsPerTrade</code></td><td>100000</td><td>Cap in <code>risk</code> mode.</td></tr>
+<tr><td><code>MaxStopDistancePercent</code></td><td>5</td><td>Reject a stop this far from price.</td></tr>
+<tr><td><code>EnforceDailyRiskLimit</code></td><td>false</td><td>Daily cap from the risk tiers (off: R-41 declined).</td></tr>
+<tr><td><code>[UnitOverrides]</code></td><td>XAU_USD 1, NAS100_USD 2, SPX500_USD 5</td><td>Fixed units for an instrument in every mode (section 9).</td></tr>
+<tr><td><code>[FixedUnits]</code></td><td>per pair</td><td>Units in <code>fixed</code> mode.</td></tr>
+</tbody></table>
+
+<h3>[Safety], [Report], [Email], [SmokeTest]</h3>
+<table class="cfg"><thead><tr><th style="width:30%">Key</th><th style="width:16%">Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>DryRun</code></td><td>false</td><td>Send nothing.</td></tr>
+<tr><td><code>MaxSlippagePips</code></td><td>0</td><td>0 = take the market price (R-56); above 0 caps entry slippage.</td></tr>
+<tr><td><code>[Report] Directory</code></td><td>blank</td><td>Blank = <code>WTA-Oanda\WTA-OANDA_reports</code>.</td></tr>
+<tr><td><code>[Email] SendReports</code> …</td><td>false</td><td>Section 13.</td></tr>
+<tr><td><code>[SmokeTest] Instrument</code></td><td>EUR_USD</td><td>Instrument used by the smoke test.</td></tr>
+</tbody></table>
+</div>
+
+<!-- ============================== 15 ============================== -->
+<div class="section">
+<h1>15. State files</h1>
+<p>
+The bot saves its working state so it can be stopped and restarted safely. These are live data,
+not settings — do not edit or delete them while trades are open.
+</p>
+<table class="narrow">
+  <thead><tr><th>File</th><th>Holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>active_trades_oanda.json</code></td><td>Each open bot trade: entry, stop, R, best move so far, whether the trail is armed.</td></tr>
+    <tr><td><code>boxes_oanda.json</code></td><td>Per instrument: the current box, whether it was traded, re-entries used, last exit, R-27 lockouts.</td></tr>
+    <tr><td><code>daily_risk_oanda.json</code></td><td>Risk committed today.</td></tr>
+    <tr><td><code>.oanda_&lt;account&gt;.lock</code></td><td>The one-bot-per-account lock: the running bot's process ID and start time. Safe to leave; it is not a "stale lock" while no bot runs.</td></tr>
+  </tbody>
+</table>
+<p>
+<b>Restarting mid-trade is safe.</b> On startup the bot adopts any open trade tagged
+<code>WTA-Bot-OANDA</code> that it has no record of, so the trail and exit logging carry on. Every
+state file is written to a temporary file first and then swapped in, so a crash cannot leave a
+half-written file.
+</p>
+</div>
+
+<!-- ============================== 16 ============================== -->
+<div class="section">
+<h1>16. Reading the bot's log</h1>
+<p>
+The running log is <code>WTA-Bot-OANDA-YYYY-MM-DD.log</code> in the project folder, and the same
+lines appear in the bot's window. The lines to look for:
+</p>
+<table class="narrow">
+  <thead><tr><th>Line starts with</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>💓 alive …</td><td>Heartbeat every 15 minutes: current state, open trades, and when entries next open or close.</td></tr>
+    <tr><td>📦 … new BUY/SELL box</td><td>A new box appeared, shown as the chart draws it.</td></tr>
+    <tr><td>⏭️ … [R-xx] …</td><td>A setup was skipped, and the rule that blocked it. Logged once per box and reason.</td></tr>
+    <tr><td>📐 …</td><td>An order is about to be sent: size, location in the box, R/R, risk, grade.</td></tr>
+    <tr><td>✅ … filled</td><td>Entry filled, with trade ID.</td></tr>
+    <tr><td>🎯 … arming</td><td>The trail was armed.</td></tr>
+    <tr><td>🔼 … trail at / trail moved</td><td>OANDA's trailing stop level: once when first seen, then each time it advances by 0.05R or more (<code>[Exits] TrailLogMinMoveR</code>), with the profit it now locks in R.</td></tr>
+    <tr><td>🔁 … flipped</td><td>An opposite arrow; the trade is being closed and reversed.</td></tr>
+    <tr><td>🔒 … closed by</td><td>A trade ended, with reason and P&amp;L.</td></tr>
+    <tr><td>🔔 … flatten</td><td>The 16:15 flatten.</td></tr>
+    <tr><td>❌ …</td><td>An error. OANDA's own reason code is shown in brackets.</td></tr>
+  </tbody>
+</table>
+<div class="callout">
+  <span class="label">"No trades today" is usually the gates</span>
+  Search the log for <code>⏭️</code>. Each skip names the rule. Most days, most boxes are rejected
+  by R-15 (already spent) or by the entry window (R-10 / R-12 / R-40) — that is the rulebook working.
+</div>
+</div>
+
+<!-- ============================== 17 ============================== -->
+<div class="section">
+<h1>17. Troubleshooting</h1>
+<table>
+  <thead><tr><th style="width:34%">Symptom</th><th>Cause and fix</th></tr></thead>
+  <tbody>
+    <tr><td><i>No OANDA access token</i></td><td>Set <code>OANDA_ACCESS_TOKEN</code> (section 4.1) or fill <code>AccessToken</code>.</td></tr>
+    <tr><td><i>HTTP 401</i> / unauthorized</td><td>The key is wrong, revoked, or belongs to the other environment (a live key on practice or vice versa).</td></tr>
+    <tr><td><i>NOT TRADEABLE on this account, skipped: [...]</i></td><td>A symbol in <code>SymbolsToTrade</code> isn't offered on your account; the bot trades the others. US accounts have no NAS100/SPX500/XAU. Remove the symbol to silence the warning.</td></tr>
+    <tr><td><i>None of SymbolsToTrade is tradeable</i></td><td>No listed symbol is offered on this account, so the bot will not start. Check <code>[Instruments]</code> and <code>SymbolsToTrade</code>.</td></tr>
+    <tr><td><i>Environment=live without AllowLiveOrders</i></td><td>Working as designed. See section 2.</td></tr>
+    <tr><td>Bot runs but never trades</td><td>Read the <code>⏭️</code> lines (section 16). Also check the session times, that it is a weekday, and <code>DryRun</code>.</td></tr>
+    <tr><td>Every setup fails R-14</td><td>You are on a very short timeframe; lower <code>MinBarVolume</code>.</td></tr>
+    <tr><td><i>INSUFFICIENT_MARGIN</i></td><td>Not enough margin on the account for the size.</td></tr>
+    <tr><td><i>PRICE_PRECISION_EXCEEDED</i></td><td>Should not happen (prices are rounded to each instrument's precision). Report it with the log line.</td></tr>
+    <tr><td><i>MARKET_HALTED</i></td><td>The market closed between the check and the order. Nothing to do.</td></tr>
+    <tr><td><i>non-bot trade is open</i></td><td>Someone else's trade is on that instrument; the bot leaves it alone (section 2).</td></tr>
+    <tr><td><i>OANDA report email FAILED</i></td><td>An <code>[Email]</code> field is missing, or Gmail rejected the app password.</td></tr>
+    <tr><td><i>WTA signal engine not found</i></td><td>Fix <code>[Signals] EnginePath</code>.</td></tr>
+    <tr><td>Trades were left open overnight</td><td>The bot was not running at 16:15 (use the scheduled task, section 5) — or it is in any-time mode, which never flattens.</td></tr>
+    <tr><td>Window shows nothing for a long time</td><td>Normal when idle. Look for the <code>💓 alive</code> line every 15 minutes; if none appears, the bot has stopped.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ============================== 18 ============================== -->
+<div class="section">
+<h1>18. Testing</h1>
+<p>Two offline test suites check the bot without any network access or API key:</p>
+<pre>cd C:\Projects\AI-Trading\WTA-Oanda
+C:\Projects\b-team\ibkr_mcp_server\venv\Scripts\python.exe test_oanda_adapter.py
+C:\Projects\b-team\ibkr_mcp_server\venv\Scripts\python.exe test_wta_bot_oanda.py</pre>
+<table class="narrow">
+  <thead><tr><th>Suite</th><th>Covers</th></tr></thead>
+  <tbody>
+    <tr><td><code>test_oanda_adapter.py</code> (36 tests)</td><td>Price and unit rounding, pip conversion, risk sizing, order bodies, error handling, retry and no-double-fill behaviour, the live lock, and the WTA arrow / swing stop / TP calculations.</td></tr>
+    <tr><td><code>test_wta_bot_oanda.py</code> (40 tests)</td><td>Each rule in section 8 and 10, sizing, flips, re-entry, the 16:15 flatten and report, timeframes, the daily log files, restart adoption, and the separate email pipeline.</td></tr>
+  </tbody>
+</table>
+<p>Run both after any change to the code or the settings logic. Both should end with <b>OK</b>.</p>
+<p>
+After that, the recommended path to confidence is: smoke test → order test → <code>--once --dry-run</code>
+→ one full day in dry run → a one-week practice soak test, reviewing the trade logs and daily
+reports, before any thought of a live account.
+</p>
+</div>
+
+<!-- ============================== 19 ============================== -->
+<div class="section">
+<h1>19. Rule waivers and open decisions</h1>
+<h2>Your rulings for this bot (2026-10-27)</h2>
+<table class="narrow">
+  <thead><tr><th>Item</th><th>Ruling</th></tr></thead>
+  <tbody>
+    <tr><td>R-26 (close-only on flip)</td><td><b>Waived.</b> Flips close and reverse. No R-27 lockout after a reversal.</td></tr>
+    <tr><td>R-68 (9-pair forex mandate)</td><td><b>Waived.</b> The bot keeps its own 10-pair list.</td></tr>
+    <tr><td>Take profit</td><td>TP2 is the hard take profit.</td></tr>
+    <tr><td>Project separation</td><td>Own folder, trade logs and report; never merged into WTA-TV.</td></tr>
+  </tbody>
+</table>
+
+<h2>Open decisions</h2>
+<table class="narrow">
+  <thead><tr><th>Item</th><th>Current behaviour</th></tr></thead>
+  <tbody>
+    <tr><td>ADX filter</td><td>In <b>shadow</b> mode since 2026-10-27: logged on every trade, never blocks. A backtest (<code>backtest_adx.py</code>; 8 weeks M5, 3 weeks M1) found no meaningful per-trade benefit — it mainly reduced trade count. Re-decide once shadow data accumulates.</td></tr>
+    <tr><td>Metals sizing</td><td>XAU_USD 1 unit ($1/point) — the 9/3 convention; no rule covers metals.</td></tr>
+    <tr><td>R-14 on other timeframes</td><td>Volume threshold of 20 is a 5-minute calibration.</td></tr>
+    <tr><td>Daily report email</td><td>Off until <code>[Email]</code> is filled in.</td></tr>
+    <tr><td>Index CFDs and gold</td><td>Mapped and sized (<code>NAS100_USD</code> ×2, <code>SPX500_USD</code> ×5, <code>XAU_USD</code> ×1 — one micro contract per R-20) but not traded: the current US account does not offer them.</td></tr>
+  </tbody>
+</table>
+
+<h2>Rules that do not apply to the bot</h2>
+<p class="small">
+R-13 (crypto only); R-45 and R-46 (the trail runs at OANDA and every bar is scanned); R-49, R-66, R-67
+(manual TradingView procedures); R-02, R-03, R-06, R-22 (manual order-ticket procedures).
+</p>
+</div>
+
+<!-- ============================== 20 ============================== -->
+<div class="section">
+<h1>20. Glossary</h1>
+<table class="narrow">
+  <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Arrow / badge</td><td>The indicator's BUY or SELL signal. Sets direction.</td></tr>
+    <tr><td>Box</td><td>An arrow's Entry, Stop Loss and TP1–TP3 levels.</td></tr>
+    <tr><td>Banner / reading</td><td>"Current Reading is …" — the indicator's trend state. Grades, never blocks.</td></tr>
+    <tr><td>W (box width)</td><td>|Entry − Stop Loss| of the box.</td></tr>
+    <tr><td>R</td><td>A trade's actual risk: |fill price − Stop Loss|. Profits and losses are measured in R.</td></tr>
+    <tr><td>x</td><td>How far price has travelled from the box Entry, as a fraction of W.</td></tr>
+    <tr><td>MFE</td><td>Maximum favourable excursion — the best profit a trade reached.</td></tr>
+    <tr><td>Spent box</td><td>A box whose own Stop Loss or TP1 has already been hit (R-15).</td></tr>
+    <tr><td>Flatten</td><td>Close every open bot trade.</td></tr>
+    <tr><td>Pip</td><td>0.0001 for most pairs; 0.01 for JPY pairs.</td></tr>
+    <tr><td>Granularity</td><td>OANDA's name for candle size (M5 = 5 minutes).</td></tr>
+    <tr><td>Practice account</td><td>OANDA's paper-money account.</td></tr>
+  </tbody>
+</table>
+</div>
+
+</body>
+</html>

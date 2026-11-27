@@ -1,0 +1,79 @@
+; ORB_Bot — ONLY what differs from v1 (WTA-Bot-OANDA.cfg).
+; WTA-Bot-OANDA.cfg is read first and this file overrides it, so every key not set here
+; (sizing, instrument map, credentials) is v1's. The access token is NOT stored here: it
+; comes from WTA-Bot-OANDA.cfg or the OANDA_ACCESS_TOKEN env var.
+
+[OANDA]
+; This bot's OWN practice account — never v1's (-001), v2's (-007) or PATrendTracer's (-008).
+; The bot refuses to start while this is empty, equals any of theirs, or the environment
+; is not practice. Create a practice sub-account in OANDA and put its id here.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+; London + New York movers. A US OANDA account has no index CFDs (NAS100_USD for MNQ).
+SymbolsToTrade = EURUSD,GBPUSD,USDJPY,EURJPY,GBPJPY
+AiKey = 02171972-ORB-BOT-PRACTICE
+
+[Signals]
+Granularity = M5
+CandleCount = 576
+; Pine fills at the breakout bar's close: re-check often so the entry lands right after it
+EvaluateEverySeconds = 10
+
+[ORB]
+; Opening range length (Pine orMin)
+ORMinutes = 15
+LondonEnabled = true
+LondonOpenET = 03:00
+LondonLastEntryET = 07:30
+NewYorkEnabled = true
+NewYorkOpenET = 09:30
+NewYorkLastEntryET = 14:00
+; Pine maxTrades, per instrument per session per day
+MaxEntriesPerSession = 2
+; Stop = entry -/+ StopAtr x ATR(AtrLength)
+AtrLength = 14
+StopAtr = 1.0
+; Volume filter on (it earned its keep in the Pine ablation); EMA filter off (it did not)
+UseVolume = true
+VolumeLength = 20
+VolumeMult = 1.2
+UseEma = false
+EmaLength = 50
+; Completed bars after the breakout during which it may still be entered
+ValidBars = 1
+
+[Gates]
+; No target, so R/R to TP2 (= 2R at the breakout close) is bookkeeping: 1.0 lets the fill
+; sit up to 0.5R past the close. v1's 1.8 (~0.07R) would refuse most live fills.
+MinRiskRewardAtSubmit = 1.0
+AdxMode = off
+PostFlipBarMinutes = 0
+AllowReentryAfterTrailStop = false
+
+[Exits]
+; Pine: no target; trail arms at 0.5R MFE (stop to break-even) and trails 0.5R behind
+TakeProfitLevel = none
+TrailEnabled = true
+TrailArmRMultiple = 0.5
+TrailDistanceRMultiple = 0.5
+TrailReplacesHardStop = true
+
+[Session]
+; The ORB windows above decide entries; this outer window just contains them.
+EntryStartET = 03:00
+NoNewEntriesAfterET = 14:00
+; Pine flattens at 16:00
+FlattenAtET = 16:00
+RestrictToSessionHours = true
+FlattenAtClose = true
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\ORB_Bot_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

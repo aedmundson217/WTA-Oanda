@@ -1,0 +1,70 @@
+; PATrendTracerv2 — ONLY what differs from v1 (WTA-Bot-OANDA.cfg).
+; WTA-Bot-OANDA.cfg is read first and this file overrides it, so every key not set here
+; (sizing, instrument map, credentials) is v1's. The access token is NOT stored here: it
+; comes from WTA-Bot-OANDA.cfg or the OANDA_ACCESS_TOKEN env var.
+
+[OANDA]
+; This bot's OWN practice account — never v1's (-001) or v2's (-007). The bot refuses to
+; start while this is empty, equals either of theirs, or the environment is not practice.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+; The pairs the source plan recommends (EUR/USD first, then GBP/USD, USD/JPY, USD/CAD)
+SymbolsToTrade = EURUSD,GBPUSD,USDJPY,USDCAD
+AiKey = 02171972-PA-TREND-TRACER-V2-PRACTICE
+
+[Signals]
+Granularity = H1
+CandleCount = 576
+; The trigger break is caught between bar closes: re-check every 10 s on a fresh quote
+EvaluateEverySeconds = 10
+; Stop buffer floor in pips; the buffer is max(this, StopBufferAtr x ATR14)
+StopBufferPips = 1.0
+
+[PATrend]
+EmaFast = 20
+EmaSlow = 50
+EmaTrend = 200
+TrendGranularity = H1
+TrendCandleCount = 600
+; "EMA200 rising" = higher than it was this many trend bars ago
+TrendSlopeBars = 5
+; Stop = extreme of the last SwingBars bars (incl. the setup bar) +/- buffer
+SwingBars = 5
+StopBufferAtr = 0.1
+; A setup can be triggered on the next ValidBars bars, then it expires
+ValidBars = 3
+; Day stop per instrument (0 = off)
+MaxLossesPerInstrumentPerDay = 2
+
+[Gates]
+; R/R to TP2 (= 2R at the trigger) >= 1.5 lets the fill sit up to ~0.15R past the trigger;
+; v1's 1.8 would leave ~0.02R, less than the spread, and refuse almost every break.
+MinRiskRewardAtSubmit = 1.5
+AdxMode = off
+; No stop-out lockout and no re-entry: one trade per setup
+PostFlipBarMinutes = 0
+AllowReentryAfterTrailStop = false
+
+[Exits]
+; Fixed 2R target, no trailing stop (the backtested configuration)
+TakeProfitLevel = tp2
+TrailEnabled = true
+
+[Session]
+; London + New York morning entries; flatten at 16:15 ET
+EntryStartET = 03:00
+NoNewEntriesAfterET = 11:00
+FlattenAtET = 16:15
+RestrictToSessionHours = true
+FlattenAtClose = true
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\PATrendTracerv2_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

@@ -1,0 +1,50 @@
+; WTA-Bot-OANDAv3 — ONLY what differs from v1.
+; WTA-Bot-OANDA.cfg is read first and this file overrides it, so every key not set
+; here (gates, sizing, instrument map, credentials) is v1's. The access token is
+; NOT stored here: it comes from WTA-Bot-OANDA.cfg or the OANDA_ACCESS_TOKEN env var.
+
+[OANDA]
+; v2's own practice account. Never v1's: on a netting account the two bots would
+; offset each other's positions. The bot refuses to start if this equals v1's.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+; Forex only — the 16:15 flatten policy keeps non-forex (futures, metals) out of an
+; overnight-holding bot.
+SymbolsToTrade = MNQ,MES,XAUUSD,EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,EURJPY,AUDJPY,GBPAUD,EURAUD,GBPJPY
+AiKey = 02171972-WTA-BOT-OANDA-V3-PRACTICE
+
+[Signals]
+; Change 1 — higher timeframe
+Granularity = H1
+
+[Gates]
+; R-27 lockout after a stop-out = one bar of the chart (v1: 30 min on M5)
+PostFlipBarMinutes = 60
+
+[Exits]
+; Change 2 — let winners run (v1: arm +0.25R, trail 0.5R, hard TP at TP2)
+TrailArmRMultiple = 1.0
+TrailDistanceRMultiple = 1.0
+TakeProfitLevel = tp3
+
+[Session]
+; Change 1 — forex holds overnight: any-time entries, no forced 16:15 flatten
+RestrictToSessionHours = false
+FlattenAtClose = false
+
+[V2]
+; Change 3 — enter only after a completed bar closes beyond the arrow bar's high/low
+ConfirmBreakOfArrowBar = true
+; Change 4 — skip when the spread is more than this % of the stop distance (0 = off)
+MaxSpreadPctOfRisk = 5
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\WTA-OANDAv3_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

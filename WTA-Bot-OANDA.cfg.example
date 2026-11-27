@@ -1,0 +1,163 @@
+; ===================================================================
+; WTA-Bot-OANDA.cfg  —  configuration for WTA-Bot-OANDA.py
+; Defaults follow WTA_RULES.md; each key names the rule it implements.
+;
+; SECURITY: this file can hold an OANDA access token. Do NOT commit it.
+;           Preferred: leave AccessToken blank and set OANDA_ACCESS_TOKEN
+;           (setx works — the adapter also reads the user environment).
+;
+; Inline comments use ';'
+; ===================================================================
+
+[OANDA]
+; practice | live   — DEFAULT practice.
+Environment = practice
+; Orders on a LIVE account are refused unless this is also true. Manual decision.
+AllowLiveOrders = false
+; Blank = OANDA_ACCESS_TOKEN / OANDA_ACCOUNT_ID environment variables
+AccessToken = 
+AccountId = 
+RequestTimeoutSeconds = 10
+MaxRetries = 3
+PollIntervalSeconds = 5
+
+[Instruments]
+; WTA ticker -> OANDA instrument. A US OANDA account has no index CFDs;
+; oanda_smoke_test.py reports which of these exist.
+MNQ    = NAS100_USD
+MES    = SPX500_USD
+EURUSD = EUR_USD
+GBPUSD = GBP_USD
+USDJPY = USD_JPY
+USDCHF = USD_CHF
+USDCAD = USD_CAD
+AUDUSD = AUD_USD
+EURJPY = EUR_JPY
+AUDJPY = AUD_JPY
+GBPAUD = GBP_AUD
+EURAUD = EUR_AUD
+GBPJPY = GBP_JPY
+XAUUSD = XAU_USD
+
+[Trading]
+; Instruments traded. R-68 is disregarded for this bot (USER 2026-10-27).
+; If MNQ / MES are listed they are always read first, MNQ before MES (R-63).
+SymbolsToTrade = MNQ,MES,XAUUSD,EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,EURJPY,AUDJPY,GBPAUD,EURAUD,GBPJPY
+AiKey = 02171972-WTA-BOT-OANDA-PRACTICE
+
+[Signals]
+; WTA Python engine on OANDA candles (R-47 badge = direction, R-97 box = levels)
+EnginePath = C:\Projects\AI-Trading\PMD\signal_engine.py
+Granularity = M5
+CandleCount = 576
+SwingLeftBars = 5
+SwingRightBars = 5
+StopBufferPips = 0
+; Stop used only when no swing is confirmed yet in the window
+FallbackStopPips = 20
+; R-60: scan just after each bar close
+ScanDelaySeconds = 3
+; Re-check entry gates this often between bar closes (USER 2026-10-28: every minute). 0 = bar close only.
+EvaluateEverySeconds = 60
+
+[Gates]
+MinRiskRewardAtSubmit = 1.8        ; R-10
+MinStopTicks = 10                  ; R-11
+MinStopSpreadMultiple = 5          ; R-11
+MinStopRoomPct = 50                ; R-12
+MinBarVolume = 20                  ; R-14
+MinHeadroomBoxPct = 5              ; R-40 (approved 2026-08-11 at 5%)
+MinRiskUsd = 5                     ; R-25
+MaxLegsPerCurrency = 2             ; R-24
+MaxConcurrentForex = 3             ; R-42b
+DirectionCap = 8                   ; R-23 (size halved beyond)
+PostFlipBarMinutes = 30            ; R-27 (applied after stop-outs; flips reverse)
+IgnoreFlipIfLevelsUnchanged = true ; R-28
+AllowReentryAfterTrailStop = true  ; R-44
+MaxReentriesPerBox = 1             ; R-44
+; ADX is inherited from WTA-Bot — it is NOT a WTA_RULES.md rule, and >= 19
+; was tuned on MNQ. Set false to trade the register's gates alone.
+AdxFilterEnabled = true
+AdxThreshold = 19
+AdxAdaptive = true
+AdxAdaptivePercentile = 50
+AdxAdaptiveFloor = 19
+AdxAdaptiveCeiling = 35
+; Broker-safety check, not a trading rule
+MaxMarginUtilisation = 0.25
+
+[Exits]
+TrailArmRMultiple = 0.25           ; R-30
+TrailDistanceRMultiple = 0.5       ; R-29 (trail must also clear one spread, R-57)
+; true = the trail replaces the hard stop (it always sits better than it)
+TrailReplacesHardStop = true
+; Hard TP attached on fill: none | tp1 | tp2 | tp3   (USER 2026-10-27: TP2)
+; It stays on the trade when the trail arms — whichever is hit first exits.
+TakeProfitLevel = tp2
+RealisedRiskMultiple = 1.2         ; R-31, accounting only (report)
+
+[Session]
+; America/New_York. TradingDays: 0=Mon ... 6=Sun
+TradingDays = 0,1,2,3,4
+EntryStartET = 09:30               ; R-58
+NoNewEntriesAfterET = 15:45        ; R-62
+FlattenAtClose = true
+FlattenAtET = 16:15                ; R-61
+
+[Sizing]
+; pip   = R-21: $UsdPerPip per pip by the quote currency's USD rate
+; risk  = units sized so a stop-out loses RiskUsdPerTrade
+; fixed = the [FixedUnits] table
+Mode = pip
+UsdPerPip = 1
+RiskUsdPerTrade = 50
+MaxUnitsPerTrade = 100000
+MaxStopDistancePercent = 5
+; R-41 declined (no caps) — the risk_parameters.json daily cap is off
+EnforceDailyRiskLimit = false
+
+[UnitOverrides]
+; Used in every mode. XAU_USD 1 unit = $1/point: the 2026-09-03 convention,
+; no rule covers metals yet (ruling owed).
+XAU_USD = 1
+
+[FixedUnits]
+EUR_USD = 10000
+GBP_USD = 10000
+AUD_USD = 10000
+USD_JPY = 15000
+USD_CHF = 8000
+USD_CAD = 13700
+EUR_JPY = 15000
+AUD_JPY = 15000
+GBP_AUD = 15000
+EUR_AUD = 15000
+
+[Safety]
+; true = run every gate and size every trade, send nothing
+DryRun = false
+; 0 = no priceBound (R-56: take the market price now). >0 caps entry slippage.
+MaxSlippagePips = 0
+
+[Report]
+; The OANDA bot's daily report is its OWN project — never merged into the
+; WTA-TV report. Blank = C:\Projects\AI-Trading\WTA-Oanda\WTA-OANDA_reports\WTA-OANDA_report_yymmdd.html
+Directory =
+
+[Email]
+; Optional email of the OANDA report at the 16:15 flatten, with that day's
+; WTA-OANDA trade log attached. Independent of send_daily_wta_report.py.
+SendReports = true
+SendEmailFrom = 
+; Gmail app password — or leave blank and set WTA_OANDA_EMAIL_PASSWORD
+AppPassword = 
+ReceiveEmailTo = 
+; Several recipients: one line, comma-separated, e.g.
+; ReceiveEmailTo = 
+SmtpServer = smtp.gmail.com
+SmtpPort = 587
+
+[SmokeTest]
+Instrument = EUR_USD
+CandleGranularity = M5
+CandleCount = 576

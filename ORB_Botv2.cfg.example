@@ -1,0 +1,69 @@
+; ORB_Botv2 — ONLY what differs from v1 (WTA-Bot-OANDA.cfg).
+; WTA-Bot-OANDA.cfg is read first and this file overrides it, so every key not set here
+; (sizing, instrument map, credentials) is v1's. The access token is NOT stored here: it
+; comes from WTA-Bot-OANDA.cfg or the OANDA_ACCESS_TOKEN env var.
+
+[OANDA]
+; This bot's OWN practice account — never one used by any other *.cfg in this folder.
+; The bot refuses to start while this is empty, equals any of theirs, or the environment
+; is not practice. Create a practice sub-account in OANDA (a new sub-account needs a
+; regenerated token) and put its id here.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+SymbolsToTrade = EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,EURJPY,AUDJPY,GBPAUD,EURAUD
+AiKey = 02171972-ORB-BOTV2-PRACTICE
+
+[Signals]
+Granularity = M5
+; 3+ days of M5: the Asian range, the first-break test and EMA warm-up all fit
+CandleCount = 1000
+; fill right after the breakout bar's close
+EvaluateEverySeconds = 10
+
+[ORBv2]
+; Session.<LABEL> = rangeStart rangeEnd lastEntry [currency]   (ET; a range may cross midnight)
+Session.ASIA = 19:00 03:00 08:00
+StopMode = range
+; trend = the break closes on the side of EMA288(M5) (~1 day); first break against it = no trade
+UseTrend = true
+TrendEmaLength = 288
+MinRangeBarsPct = 80
+MaxEntriesPerSession = 1
+ValidBars = 1
+
+[Gates]
+; tp2 is always 2R of the box, so R-10 / R-40 keep v1's geometry; 1.0 = ORB_Bot's setting
+MinRiskRewardAtSubmit = 1.0
+AdxMode = off
+PostFlipBarMinutes = 0
+AllowReentryAfterTrailStop = false
+
+[Exits]
+; TP2 = 2R off the break close (backtest_orb_v2.py pick: ASIA/range/tp2/trend)
+TakeProfitLevel = tp2
+; Trail (added 2026-11-11; arm 1.0R -> 0.5R same day, to match ORB-Botv2-IBKR): arms at +0.5R MFE
+; (stop to breakeven), then trails 0.5R behind the best price; TP2 (2R) still caps it.
+; Backtest figures below are for the 1.0R arm. Backtest 8w: +0.052R/trade (no trail
+; +0.078), holdout +0.089, H1 18w -0.013 (no trail -0.042) — all within noise.
+TrailEnabled = true
+TrailArmRMultiple = 0.5
+TrailDistanceRMultiple = 0.5
+TrailReplacesHardStop = true
+
+[Session]
+EntryStartET = 03:00
+NoNewEntriesAfterET = 08:00
+FlattenAtET = 16:00
+RestrictToSessionHours = true
+FlattenAtClose = true
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\ORB_Botv2_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

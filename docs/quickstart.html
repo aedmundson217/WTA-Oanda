@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WTA-Bot OANDA — Quick Start</title>
+<link rel="stylesheet" href="docs.css">
+<style>
+  /* Quick Start header band (page-specific) */
+  .qs-head { background: #0b3d91; color: #ffffff; padding: 14pt 16pt; border-radius: 5px; margin-bottom: 12pt; }
+  .qs-head .k { font-size: 8pt; letter-spacing: 2px; text-transform: uppercase; opacity: 0.85; }
+  .qs-head .t { font-size: 22pt; font-weight: 700; line-height: 1.15; }
+  .qs-head .s { font-size: 10pt; opacity: 0.9; }
+  /* Two-page fit */
+  body { font-size: 9pt; line-height: 1.4; }
+  pre { margin: 2pt 0 3pt; padding: 5pt 8pt; font-size: 8.2pt; }
+  p { margin: 0 0 4pt; }
+  .callout { padding: 5pt 9pt; margin: 4pt 0 8pt; }
+  .steps > li { padding-bottom: 2pt; margin-bottom: 4pt; }
+  .steps h3 { font-size: 10pt; }
+  h2 { font-size: 11.5pt; margin: 10pt 0 3pt; }
+  table { font-size: 8.4pt; margin-bottom: 6pt; }
+  th, td { padding: 2.5pt 5pt; }
+  .timeline { margin-bottom: 6pt; }
+  .page2 { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="qs-head">
+  <div class="k">WTA-Oanda project · 2026-10-27</div>
+  <div class="t">WTA-Bot OANDA — Quick Start</div>
+  <div class="s">From API key to a running bot on your OANDA practice account in five steps</div>
+</div>
+
+<div class="callout danger">
+  <span class="label">Practice account only</span>
+  The bot defaults to OANDA practice. Orders to a live account are refused unless two settings are
+  changed by hand. Full details: <i>WTA-Bot OANDA — User Manual</i>.
+</div>
+
+<ol class="steps">
+  <li>
+    <h3>Store your API key and account ID</h3>
+    <p>From the OANDA portal (<i>Manage API Access</i>), for your <b>practice</b> account. Run in a terminal:</p>
+<pre>setx OANDA_ACCESS_TOKEN "your-practice-api-key"
+setx OANDA_ACCOUNT_ID "101-001-1234567-001"</pre>
+    <p class="small">Keeps the key out of every file. The bot picks these up without a restart.</p>
+  </li>
+  <li>
+    <h3>Run the smoke test — places no orders</h3>
+<pre>C:\Projects\b-team\ibkr_mcp_server\venv\Scripts\python.exe C:\Projects\AI-Trading\WTA-Oanda\oanda_smoke_test.py</pre>
+    <p>
+      Confirms the key, shows your account, quotes, candles and the current WTA reading for each pair.
+      A symbol listed as <b>not available</b> (on a US account: MNQ, MES, XAUUSD) is skipped by the
+      bot with a warning; remove it from <code>SymbolsToTrade</code> to silence that. Optional: add <code>--order-test</code> to open and close one
+      tiny practice trade.
+    </p>
+  </li>
+  <li>
+    <h3>Do one dry pass</h3>
+<pre>C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat --once --dry-run</pre>
+    <p>Runs every gate once, sends nothing, prints the bot's state.</p>
+  </li>
+  <li>
+    <h3>Start the bot</h3>
+<pre>C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat</pre>
+    <p>
+      Leave the window open. Stop with <b>Ctrl+C</b> — open trades keep their stop, take profit and
+      trail at OANDA, but <b>the 16:15 flatten only happens while the bot runs.</b>
+      One bot per account: a second copy on the same account refuses to start.
+    </p>
+  </li>
+  <li>
+    <h3>Make it start itself (recommended)</h3>
+<pre>schtasks /Create /TN "WTA-Bot-OANDA" /TR "C:\Projects\AI-Trading\WTA-Oanda\WTA-Bot-OANDA.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 09:20</pre>
+    <p class="small">Starts it every weekday before the 09:30 open. Remove with <code>schtasks /Delete /TN "WTA-Bot-OANDA"</code>.</p>
+  </li>
+</ol>
+
+<div class="page2">
+<h2 style="margin-top:0;">Your trading day (New York time, Mon–Fri)</h2>
+<div class="timeline">
+  <div class="off"><span class="t">&lt; 09:30</span>Manage only</div>
+  <div class="on"><span class="t">09:30 – 15:45</span>Scan every bar, enter</div>
+  <div class="late"><span class="t">15:45 – 16:15</span>No new entries</div>
+  <div class="end"><span class="t">16:15</span>Flatten + daily report</div>
+</div>
+
+<h2>What one trade looks like</h2>
+<div class="two">
+  <div>
+    <div class="ladder" style="flex:none;width:100%;">
+      <div class="tp3">TP3 — Entry + 3W</div>
+      <div class="tp2">TP2 — Entry + 2W · hard take profit</div>
+      <div class="tp1">TP1 — Entry + 1W</div>
+      <div class="ep">Entry — arrow bar's close</div>
+      <div class="sl">Stop Loss — last swing (W below Entry)</div>
+    </div>
+    <p class="small" style="margin-top:4pt;">A BUY box; SELL is the mirror image.</p>
+  </div>
+  <div>
+    <ul style="font-size:9pt;">
+      <li><b>Signal:</b> the WTA engine's latest BUY/SELL arrow on OANDA's 5-minute candles.</li>
+      <li><b>Entry:</b> market order, only while price is near the Entry line and the box is fresh.</li>
+      <li><b>Size:</b> $1 per pip — so dollars at risk = pips to the stop.</li>
+      <li><b>Protection:</b> box Stop Loss + TP2 attached at the fill.</li>
+      <li><b>Trail:</b> at +0.25R the stop becomes a 0.5R trailing stop.</li>
+      <li><b>Flip:</b> an opposite arrow closes the trade and reverses.</li>
+      <li><b>Limits:</b> max 3 positions; max 2 per currency.</li>
+      <li><b>Instruments:</b> 10 forex pairs. MNQ, MES (as index CFDs) and gold only on non-US accounts.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Where to look</h2>
+<table class="narrow">
+  <thead><tr><th>What</th><th>Where (in C:\Projects\AI-Trading\WTA-Oanda)</th></tr></thead>
+  <tbody>
+    <tr><td>Trades</td><td><code>WTA-OANDA_trade_log_yymmdd.csv</code> — one file per day, opens in Excel</td></tr>
+    <tr><td>Daily report</td><td><code>WTA-OANDA_reports\WTA-OANDA_report_yymmdd.html</code></td></tr>
+    <tr><td>What the bot is doing</td><td><code>WTA-Bot-OANDA-YYYY-MM-DD.log</code> (also in its window)</td></tr>
+    <tr><td>Current state</td><td><code>WTA-Bot-OANDA.bat --status</code></td></tr>
+    <tr><td>Settings</td><td><code>WTA-Bot-OANDA.cfg</code></td></tr>
+  </tbody>
+</table>
+
+<h2>Common settings</h2>
+<table class="narrow">
+  <thead><tr><th>To…</th><th>Set in WTA-Bot-OANDA.cfg</th></tr></thead>
+  <tbody>
+    <tr><td>Test without sending orders</td><td><code>[Safety] DryRun = true</code> (or <code>--dry-run</code>)</td></tr>
+    <tr><td>Trade outside 09:30–16:15</td><td><code>WTA-Bot-OANDA.bat --anytime</code>, or <code>[Session] RestrictToSessionHours = false</code></td></tr>
+    <tr><td>Change pairs</td><td><code>[Trading] SymbolsToTrade</code></td></tr>
+    <tr><td>Change the chart</td><td><code>[Signals] Granularity</code> — S5 … M (default M5), or <code>--granularity H1</code></td></tr>
+    <tr><td>Re-check every minute</td><td><code>[Signals] EvaluateEverySeconds = 60</code> (0 = only at each bar close)</td></tr>
+    <tr><td>Change the take profit</td><td><code>[Exits] TakeProfitLevel</code> = tp1 / tp2 / tp3 / none</td></tr>
+    <tr><td>ADX: block / log only / off</td><td><code>[Gates] AdxMode = gate</code> / <code>shadow</code> (default) / <code>off</code></td></tr>
+    <tr><td>Email the daily report</td><td><code>[Email] SendReports = true</code> plus sender, password, recipients</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <span class="label">No trades?</span>
+  Search the log for <code>⏭️</code> — each skipped setup names the rule that blocked it. Most boxes
+  are rejected because they are already spent or price has moved too far from Entry. That is the
+  rulebook working, not a fault.
+</div>
+</div>
+
+</body>
+</html>

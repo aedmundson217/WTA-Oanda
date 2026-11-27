@@ -1,0 +1,71 @@
+; MDS-Supertrend.py — settings on top of WTA-Bot-OANDA.cfg (the access token stays there).
+; Practice only. No webhook: the bot computes the Supertrend on OANDA's own H1 candles.
+
+[OANDA]
+; This bot's OWN practice account (created 2026-11-02). Must not be used by any other bot's cfg.
+AccountId = 
+HeartbeatMinutes = 15
+
+[Trading]
+; Picked 2026-11-02 from a backtest of this exact rule (always in, flip to flip, filled at the
+; next bar's open, minus OANDA's spread) on 4,999 H1 bars (2026-01-14..11-02), all 68 OANDA FX
+; pairs. Net in ATR multiples, first 60% / last 40% of the window:
+;   AUDNZD  +43.5 / +7.1    both halves positive
+;   GBPAUD   +1.0 / +15.2   both halves positive
+;   GBPJPY   -5.3 / +26.5
+;   CADJPY   -7.7 / +21.8
+;   USDJPY  +37.7 / -21.7
+; Most of the 68 lost after spread, including EURUSD, AUDUSD, EURJPY and USDCHF. Exotics with
+; wide spreads (HKDJPY, USDTRY) were left out. One 10-month window: treat this as a forward test.
+; Added 2026-11-03 at the user's request (backtest totals, pips: CADCHF -623, AUDCHF -352,
+; EURUSD -110, GBPUSD +101, AUDUSD -444). XAUUSD was asked for too, but no OANDA account on
+; this login offers XAU_USD (forex only), so it is left out.
+SymbolsToTrade = AUDNZD,GBPAUD,GBPJPY,CADJPY,USDJPY,CADCHF,AUDCHF,EURUSD,GBPUSD,AUDUSD
+AiKey = 02171972-MDS-SUPERTREND-PRACTICE
+
+[Instruments]
+; Pairs not already in WTA-Bot-OANDA.cfg
+AUDNZD = AUD_NZD
+CADJPY = CAD_JPY
+CADCHF = CAD_CHF
+AUDCHF = AUD_CHF
+
+[Signals]
+; The bars the Supertrend is computed on
+Granularity = H1
+
+[Supertrend]
+; The Pine inputs
+AtrPeriod = 10
+Multiplier = 3.0
+; Complete H1 candles read each scan (must be >= 10 x AtrPeriod)
+CandleCount = 300
+; Seconds after the top of the hour before the closed bar is read
+ScanDelaySeconds = 10
+
+; true = open and close on flips only; the four switches below are ignored.
+SignalOnly = true
+
+; Used only when SignalOnly = false. Each one works on its own. Pip values are placeholders,
+; not backtested: set your own before switching one on.
+EntryPriceEnabled = false
+MaxEntrySlippagePips = 5
+StopLossEnabled = false
+StopLossPips = 50
+TakeProfitEnabled = false
+TakeProfitPips = 100
+TrailingStopEnabled = false
+TrailingStopPips = 30
+
+; A close or order that failed for a temporary reason (market halted, network) is retried.
+RetrySeconds = 30
+RetryForMinutes = 60
+
+[Report]
+Directory = C:\Projects\AI-Trading\WTA-Oanda\MDS-Supertrend_reports
+
+[Email]
+SendReports = true
+
+[Safety]
+DryRun = false

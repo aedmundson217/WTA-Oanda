@@ -1,0 +1,116 @@
+/* Shared print stylesheet for the WTA-Bot OANDA manuals (rendered by Edge headless). */
+@page {
+  size: Letter;
+  margin: 0.75in 0.75in 0.8in 0.75in;
+  @bottom-left  { content: "WTA-Bot OANDA"; font: 8pt Segoe UI, Arial, sans-serif; color: #6e7781; }
+  @bottom-right { content: "Page " counter(page); font: 8pt Segoe UI, Arial, sans-serif; color: #6e7781; }
+}
+@page cover { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+
+:root {
+  --ink: #1f2328;
+  --muted: #57606a;
+  --line: #d0d7de;
+  --navy: #0b3d91;
+  --navy-soft: #e8eefb;
+  --green: #1a7f37;
+  --green-soft: #e6f4ea;
+  --red: #cf222e;
+  --red-soft: #fdecea;
+  --amber: #9a6700;
+  --amber-soft: #fff8c5;
+  --code-bg: #f6f8fa;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font: 10pt/1.5 "Segoe UI", Arial, sans-serif; color: var(--ink); background: #ffffff; margin: 0; }
+
+h1 { font-size: 20pt; color: var(--navy); margin: 0 0 6pt; padding-bottom: 6pt; border-bottom: 2px solid var(--navy); break-after: avoid; }
+h2 { font-size: 13pt; color: var(--navy); margin: 16pt 0 4pt; break-after: avoid; }
+h3 { font-size: 10.5pt; color: var(--ink); margin: 12pt 0 3pt; break-after: avoid; }
+p { margin: 0 0 7pt; }
+ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+li { margin-bottom: 2pt; }
+a { color: var(--navy); text-decoration: none; }
+strong { font-weight: 600; }
+
+code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; }
+code { background: var(--code-bg); padding: 0 3px; border-radius: 3px; }
+pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.6pt; line-height: 1.4; background: var(--code-bg);
+      border: 1px solid var(--line); border-radius: 4px; padding: 7pt 9pt; margin: 4pt 0 9pt; white-space: pre-wrap;
+      word-break: break-all; break-inside: avoid; }
+
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9pt; break-inside: auto; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { background: var(--navy-soft); color: var(--ink); text-align: left; font-weight: 600; padding: 4pt 6pt; border-bottom: 1px solid var(--line); }
+td { padding: 4pt 6pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+td code { font-size: 8.4pt; }
+.narrow td:first-child, .narrow th:first-child { width: 26%; }
+table.cfg { table-layout: fixed; }
+table.cfg td { overflow-wrap: anywhere; }
+
+.section { margin-top: 22pt; }
+.section.page { break-before: page; margin-top: 0; }
+.keep { break-inside: avoid; }
+
+.callout { border-left: 4px solid var(--navy); background: var(--navy-soft); padding: 7pt 10pt; margin: 6pt 0 10pt; break-inside: avoid; }
+.callout.warn { border-color: var(--amber); background: var(--amber-soft); }
+.callout.danger { border-color: var(--red); background: var(--red-soft); }
+.callout.ok { border-color: var(--green); background: var(--green-soft); }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+.callout .label { font-weight: 700; display: block; margin-bottom: 2pt; }
+
+/* Cover */
+.cover { page: cover; height: 11in; display: flex; flex-direction: column; }
+.cover .band { background: var(--navy); color: #ffffff; padding: 1.6in 0.9in 0.6in; }
+.cover .band .kicker { font-size: 10pt; letter-spacing: 2px; text-transform: uppercase; opacity: 0.8; margin-bottom: 10pt; }
+.cover .band h1 { color: #ffffff; border: 0; font-size: 34pt; line-height: 1.1; margin: 0 0 8pt; padding: 0; }
+.cover .band .sub { font-size: 14pt; opacity: 0.9; }
+.cover .body { padding: 0.5in 0.9in; flex: 1; }
+.cover .meta { margin-top: auto; padding: 0 0.9in 0.7in; color: var(--muted); font-size: 9pt; }
+.cover .meta td { border: 0; padding: 1pt 10pt 1pt 0; }
+
+/* Table of contents */
+.toc { columns: 2; column-gap: 28pt; font-size: 10pt; }
+.toc div { break-inside: avoid; padding: 2pt 0; border-bottom: 1px dotted var(--line); }
+.toc .n { color: var(--navy); font-weight: 700; display: inline-block; width: 20pt; }
+
+/* Flow diagram */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 6pt 0 12pt; break-inside: avoid; }
+.flow .step { flex: 1 1 0; min-width: 0; border: 1px solid var(--navy); border-radius: 5px; padding: 6pt 6pt; background: #ffffff; font-size: 8.4pt; line-height: 1.35; }
+.flow .step b { display: block; color: var(--navy); font-size: 9pt; margin-bottom: 2pt; }
+.flow .arrow { flex: 0 0 14pt; display: flex; align-items: center; justify-content: center; color: var(--navy); font-weight: 700; font-size: 12pt; }
+
+/* Timeline */
+.timeline { display: flex; margin: 6pt 0 12pt; break-inside: avoid; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.timeline div { flex: 1; padding: 6pt 7pt; font-size: 8.6pt; border-right: 1px solid var(--line); }
+.timeline div:last-child { border-right: 0; }
+.timeline .t { display: block; font-weight: 700; font-size: 10pt; }
+.timeline .off { background: #f6f8fa; color: var(--muted); }
+.timeline .on { background: var(--green-soft); }
+.timeline .late { background: var(--amber-soft); }
+.timeline .end { background: var(--red-soft); }
+
+/* Box diagram (the WTA trade box) */
+.boxfig { display: flex; gap: 14pt; align-items: flex-start; margin: 6pt 0 12pt; break-inside: avoid; }
+.ladder { flex: 0 0 210pt; border: 1px solid var(--line); border-radius: 5px; font-size: 8.8pt; overflow: hidden; }
+.ladder div { padding: 4pt 8pt; border-bottom: 1px solid #ffffff; color: #ffffff; font-weight: 600; }
+.ladder .tp3 { background: #116329; } .ladder .tp2 { background: #1a7f37; } .ladder .tp1 { background: #2da44e; }
+.ladder .ep { background: #0969da; } .ladder .sl { background: var(--red); }
+.ladder .gap { background: #ffffff; color: var(--muted); font-weight: 400; font-style: italic; }
+.boxfig .notes { flex: 1; font-size: 9pt; }
+
+/* Quick start steps */
+.steps { counter-reset: s; margin: 0; padding: 0; list-style: none; }
+.steps > li { counter-increment: s; position: relative; padding: 0 0 8pt 30pt; margin: 0 0 6pt; break-inside: avoid; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20pt; height: 20pt; border-radius: 50%;
+                      background: var(--navy); color: #ffffff; font-weight: 700; text-align: center; line-height: 20pt; }
+.steps h3 { margin: 1pt 0 3pt; font-size: 11pt; }
+
+.small { font-size: 8.6pt; color: var(--muted); }
+.tag { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: 0 4pt; border-radius: 3px; background: var(--navy-soft); color: var(--navy); }
+.tag.user { background: var(--amber-soft); color: var(--amber); }
+.two { display: flex; gap: 16pt; }
+.two > div { flex: 1; min-width: 0; }
